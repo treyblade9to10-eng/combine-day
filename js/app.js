@@ -1,5 +1,5 @@
 // UI: screens, stopwatch/timer, reveals, draft room. Save in localStorage.
-const VER = '2.1.0';
+const VER = '2.1.1';
 const KEY = 'combineday_v1';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

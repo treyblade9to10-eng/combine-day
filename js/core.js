@@ -45,8 +45,8 @@ const Core = (() => {
   // ---- draft classes ----
   const SPD_POS = { QB: 82, RB: 90, WR: 91, TE: 84, OL: 68, DL: 78, LB: 85, CB: 92, S: 89, K: 70 };
   const fortyFromSpd = (spd, r) => +(4.25 + (99 - spd) * .03 + (r() - .5) * .06).toFixed(2);
-  // top prospects get stretched upward (elite guys 90+), some classes have a blue-chip headliner
-  const boost = o => Math.min(99, Math.round(o + Math.max(0, o - 70) * .35));
+  // rookie overalls like a Madden rookie rating: best guy ~84, end of round 1 ~73, late rounds mid-50s (re-scaled by board rank below)
+  const boost = o => o;
   const classCache = {};
   function makeClass(year) {
     if (classCache[year]) return classCache[year].map(p => Object.assign({}, p));
@@ -67,8 +67,11 @@ const Core = (() => {
       const spd = Math.round(clamp(SPD_POS[pos] + (r() - .5) * 10 + (ovr - 65) * .2, 55, 98));
       out.push({ pos, name, ovr, spd, school: sc[0], pot: r() < .25 ? 'A' : r() < .7 ? 'B' : 'C', forty: fortyFromSpd(spd, r) });
     });
-    // made-up classes: 0-2 blue chips
-    if (!REAL_CLASSES[year]) { const n = r() < .35 ? 2 : r() < .6 ? 1 : 0; for (let i = 0; i < n; i++) { const p = out[Math.floor(r() * 6)]; p.ovr = Math.min(97, p.ovr + 3 + Math.floor(r() * 3)); p.pot = 'A'; p.blue = true; } }
+    // re-scale to Madden-style rookie overalls by rank, keeping the order (small wiggle so ties look natural)
+    out.sort((a, b) => b.ovr - a.ovr);
+    out.forEach((p, i) => { p.ovr = Math.round(clamp(54 + 30 * Math.exp(-i / 70) + (r() - .5) * 2, 45, 84)); });
+    // made-up classes: 0-2 blue chips at the top (85-86)
+    if (!REAL_CLASSES[year]) { const n = r() < .35 ? 2 : r() < .6 ? 1 : 0; for (let i = 0; i < n; i++) { const p = out[i]; p.ovr = 85 + Math.floor(r() * 2); p.pot = 'A'; p.blue = true; } }
     out.sort((a, b) => b.ovr - a.ovr);
     classCache[year] = out;
     return out.map(p => Object.assign({}, p));
