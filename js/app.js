@@ -1,5 +1,5 @@
 // UI: screens, stopwatch/timer, reveals, draft room. Save in localStorage.
-const VER = '1.1.0';
+const VER = '2.0.0';
 const KEY = 'combineday_v1';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,18 +26,16 @@ const defaultYear = age => Math.min(2040, Math.max(2027, 2026 + Math.max(1, 21 -
 const drillDef = (id, pos) => id === 'pos' ? POS_DRILL[pos] : DRILLS.find(d => d.id === id);
 const lc = g => 'l' + Core.gradeColor(g);
 
-// track lanes running away into the distance, with a timing gate
-function lanesSvg() {
-  let l = '';
-  for (let i = 0; i <= 6; i++) { const xb = -40 + i * 80, xt = 250 + (i - 3) * 22; l += `<line x1="${xb}" y1="300" x2="${xt}" y2="40" stroke="rgba(238,246,238,.16)" stroke-width="${i === 3 ? 3 : 2}"/>`; }
-  for (const [y, n] of [[250, '40'], [170, '30'], [118, '20'], [84, '10']]) l += `<line x1="0" y1="${y}" x2="500" y2="${y}" stroke="rgba(238,246,238,.1)" stroke-width="2"/><text x="470" y="${y - 6}" fill="rgba(238,246,238,.18)" font-family="SH" font-weight="900" font-size="${y / 6}" text-anchor="end">${n}</text>`;
-  return `<svg class="lanes" viewBox="0 0 500 300" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="fd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1f17" stop-opacity="1"/><stop offset=".5" stop-color="#0c1f17" stop-opacity="0"/></linearGradient></defs>${l}
-    <rect x="360" y="60" width="6" height="200" fill="rgba(200,255,46,.5)"/><rect x="430" y="40" width="6" height="230" fill="rgba(200,255,46,.5)"/><line x1="363" y1="150" x2="433" y2="140" stroke="#c8ff2e" stroke-width="2" stroke-dasharray="4 5"/><rect width="500" height="300" fill="url(#fd)"/></svg>`;
+// ---- logos (ESPN CDN). White circle badge so every logo reads on any background; letters if it fails to load ----
+const NCAA_ID = {Alabama:333,'Ohio State':194,Georgia:61,Texas:251,LSU:99,Michigan:130,USC:30,Oregon:2483,'Notre Dame':87,Clemson:228,Oklahoma:201,'Penn State':213,Florida:57,Miami:2390,'Florida State':52,Tennessee:2633,'Texas A&M':245,Auburn:2,'Ole Miss':145,'South Carolina':2579,Kentucky:96,Missouri:142,Arkansas:8,'Mississippi State':344,Vanderbilt:238,Wisconsin:275,Iowa:2294,Minnesota:135,Nebraska:158,'Michigan State':127,Indiana:84,Illinois:356,Northwestern:77,Purdue:2509,Maryland:120,Rutgers:164,UCLA:26,Washington:264,Colorado:38,Utah:254,BYU:252,Arizona:12,'Arizona State':9,'Kansas State':2306,Kansas:2305,'Iowa State':66,'Oklahoma State':197,'Texas Tech':2641,TCU:2628,Baylor:239,Houston:248,Cincinnati:2132,'West Virginia':277,UCF:2116,'North Carolina':153,'NC State':152,Duke:150,'Virginia Tech':259,Virginia:258,Louisville:97,Pitt:221,Syracuse:183,'Boston College':103,'Wake Forest':154,'Georgia Tech':59,SMU:2567,Stanford:24,California:25,'Boise State':68,Memphis:235,Tulane:2655,Navy:2426,Army:349,'Air Force':2005,'San Diego State':21,'Fresno State':278,Toledo:2649,Liberty:2335,'App State':2026,'James Madison':256,Marshall:276,'Northern Illinois':2459,'North Dakota State':2449,'South Dakota State':2571,Montana:149,'Jackson State':2296};
+const initials = n => String(n).replace(/[^A-Za-z ]/g, ' ').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase() || '?';
+function badge(url, text, color, size) {
+  const fs = Math.round(size * (text.length > 2 ? .32 : .42));
+  const mono = `<span class="mono" style="background:${color};font-size:${fs}px">${esc(text)}</span>`;
+  return `<span class="logo" style="width:${size}px;height:${size}px">${url ? `<img src="${url}" alt="" loading="lazy" onerror="this.outerHTML=this.nextElementSibling.innerHTML"><template>${mono}</template>` : mono}</span>`;
 }
-function jerseySvg(num, pos) {
-  return `<svg viewBox="0 0 100 100" width="74" height="74"><path d="M30 10 L42 6 Q50 14 58 6 L70 10 L92 24 L84 44 L74 40 L74 94 L26 94 L26 40 L16 44 L8 24 Z" fill="#c8ff2e" stroke="#0c1f17" stroke-width="2"/><path d="M42 6 Q50 14 58 6" fill="none" stroke="#0c1f17" stroke-width="4"/>
-    <text x="50" y="74" text-anchor="middle" font-family="SH" font-weight="900" font-size="38" fill="#0c1f17">${esc(num === '' ? '--' : num)}</text><text x="50" y="30" text-anchor="middle" font-family="MONO" font-size="9" fill="#0c1f17">${pos}</text></svg>`;
-}
+const teamLogo = (ti, size = 36) => { const t = TEAMS[ti]; return badge(`https://a.espncdn.com/i/teamlogos/nfl/500/${t.abbr === 'WAS' ? 'wsh' : t.abbr.toLowerCase()}.png`, t.abbr, t.c1, size); };
+const schoolLogo = (name, size = 30) => badge(NCAA_ID[name] ? `https://a.espncdn.com/i/teamlogos/ncaa/500/${NCAA_ID[name]}.png` : '', initials(name), '#0d0f14', size);
 
 // ---------- HOME ----------
 function home() {
@@ -45,30 +43,32 @@ function home() {
   const ARR = '<svg width="16" height="16" viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.5"/></svg>';
   let k = 0; const mi = (id, label, sub, hot, go) => `<button class="mi ${hot ? 'hot' : ''}" ${id ? `id="${id}"` : `data-go="${go}"`}><span class="k">0${++k}</span><span class="l">${label}<small>${sub}</small></span><span class="ar">${ARR}</span></button>`;
   show(`
-    <div class="hero">${lanesSvg()}
-      <div class="t1">Combine</div><div class="t2">Day</div>
-      <div class="tag2">REAL DRILLS / REAL GRADES / NFL DRAFT</div></div>
+    <div class="hero">
+      <div class="kick">Real drills / real grades / real draft</div>
+      <div class="t1" style="margin-top:8px">Combine</div>
+      <div class="t2"><b>Day</b><div class="time">4.38<small>40 YD DASH</small></div></div>
+      <div class="tape">${[0, 10, 20, 30, 40].map(n => `<span style="left:calc(${n / 40 * 100}% ${n === 40 ? '- 18px' : n ? '- 6px' : '+ 4px'})">${n}</span>`).join('')}</div></div>
     <div class="sub">Pick your school and draft year, go do the drills for real, get graded on every one, then find out where you land in the NFL Draft.</div>
     <div class="menu">
       ${c ? mi('cont', 'Continue', esc(c.name) + ' / ' + c.pos + ' / ' + c.year, true) : ''}
-      ${mi('', 'New Prospect', 'Name, number, position, school, draft year', !c, 'create')}
+      ${mi('newp', 'New Prospect', 'Name, number, position, school, draft year', !c)}
       ${S.hist.length ? mi('', 'Draft History', S.hist.length + ' draft' + (S.hist.length > 1 ? 's' : '') + ' saved', false, 'history') : ''}
     </div>
-    <div class="panel hint"><b style="color:var(--chalk)">Before you start:</b> warm up, run on grass or a track (not a street), and get a friend to time and count for you. Grades compare you to real NFL combine numbers for your position, adjusted for your age.</div>
+    <div class="panel hint"><b style="color:var(--ink)">Before you start:</b> warm up, run on grass or a track (not a street), and get a friend to time and count for you. Grades compare you to real NFL combine numbers for your position, adjusted for your age.</div>
     <div class="foot">COMBINE DAY v${VER}. Projections are for fun, not real scouting.</div>`,
-  () => { const b = document.getElementById('cont'); if (b) b.onclick = () => (c.draft ? draft() : c.done ? results() : hub()); });
+  () => { document.getElementById('newp').onclick = () => create(true); const b = document.getElementById('cont'); if (b) b.onclick = () => (c.draft ? draft() : c.done ? results() : hub()); });
 }
 
 // ---------- CREATE ----------
-function create() {
-  const c = S.cur && !S.cur.done ? S.cur : { name: '', num: '', pos: 'WR', age: 13, school: 'Wisconsin', year: 0 };
+function create(fresh) {
+  const c = !fresh && S.cur && !S.cur.done ? S.cur : { name: '', num: '', pos: 'WR', age: 13, school: 'Wisconsin', year: 0 };
   let pos = c.pos;
   const ages = []; for (let a = 10; a <= 25; a++) ages.push(a);
   const years = []; for (let y = 2027; y <= 2040; y++) years.push(y);
   const custom = c.school && !(c.school in SCHOOL_TIER);
   const tierOpts = [3, 2, 1, 0].map(t => `<optgroup label="${TIER_NAME[t]}">` + SCHOOLS.filter(s => s[1] === t).map(s => `<option ${s[0] === c.school ? 'selected' : ''}>${esc(s[0])}</option>`).join('') + '</optgroup>').join('');
   show(`${bar('Create Prospect', 'home')}
-    <div class="jersey"><span id="jsy">${jerseySvg(c.num, pos)}</span><div><div class="kick">Your prospect</div><div class="jn" id="jnm">${esc(c.name || 'Your Name')}</div><div class="hint" id="jsub"></div></div></div>
+    <div class="jersey"><span class="jnum" id="jsy">${esc(c.num === '' ? '--' : c.num)}</span><span id="jlogo"></span><div style="flex:1;min-width:0"><div class="kick">Your prospect</div><div class="jn" id="jnm">${esc(c.name || 'Your Name')}</div><div class="hint" id="jsub"></div></div></div>
     <label class="f">Name<input class="in" id="nm" maxlength="22" placeholder="First and last" value="${esc(c.name)}" autocomplete="off"></label>
     <div class="row">
       <label class="f">Number<input class="in" id="num" inputmode="numeric" maxlength="2" placeholder="0-99" value="${esc(c.num)}"></label>
@@ -85,7 +85,7 @@ function create() {
     const g = id => document.getElementById(id);
     const yr = g('yr'); yr.value = c.year || defaultYear(c.age);
     g('pos').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pos = b.dataset.p; g('pos').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); jsy(); };
-    const jsy = () => { g('jsy').innerHTML = jerseySvg(g('num').value.replace(/\D/g, '').slice(0, 2), pos); g('jnm').textContent = g('nm').value.trim() || 'Your Name'; g('jsub').textContent = POS_NAME[pos] + ' / ' + (school() || 'College') + ' / Class of ' + yr.value; };
+    const jsy = () => { g('jsy').textContent = g('num').value.replace(/\D/g, '').slice(0, 2) || '--'; g('jlogo').innerHTML = schoolLogo(school() || '?', 46); g('jnm').textContent = g('nm').value.trim() || 'Your Name'; g('jsub').textContent = POS_NAME[pos] + ' / ' + (school() || 'College') + ' / Class of ' + yr.value; };
     g('nm').oninput = jsy; g('num').oninput = jsy;
     const school = () => g('sch').value === '__c' ? g('schc').value.trim() : g('sch').value;
     const upd = () => {
@@ -105,7 +105,7 @@ function create() {
       if (!name) { g('nm').focus(); g('nm').style.borderColor = 'var(--red)'; return; }
       if (num === '' || +num > 99) { g('num').focus(); g('num').style.borderColor = 'var(--red)'; return; }
       const sc = school() || 'Small School / D2';
-      const keep = S.cur && !S.cur.done && S.cur.pos === pos && S.cur.age === +g('age').value ? S.cur.raw : {};
+      const keep = !fresh && S.cur && !S.cur.done && S.cur.pos === pos && S.cur.age === +g('age').value ? S.cur.raw : {};
       S.cur = { id: Date.now(), name, num: String(+num), pos, age: +g('age').value, school: sc, year: +yr.value, raw: keep || {} };
       save(); hub();
     };
@@ -124,8 +124,8 @@ function hub() {
     return `<button class="drill ${r ? 'done' : ''}" data-d="${d.id}"><div class="ln">${DRILLS.indexOf(d) + 1}</div><div class="n"><b>${esc(nm)}</b><small>${esc(sub)}</small></div><div class="gr ${r ? Core.gradeColor(r.grade) : ''}">${r ? r.grade : '--'}</div></button>`;
   }).join('');
   show(`${bar(c.year + ' Combine', 'home')}
-    <div class="panel"><div class="kick">#${esc(c.num)} ${c.pos} / ${esc(c.school)} / Age ${c.age}</div><div class="h" style="font-size:34px;line-height:1;margin-top:4px">${esc(c.name)}</div>
-      <div class="prog"><i style="width:${n / 7 * 100}%"></i></div>
+    <div class="panel"><div class="kick">#${esc(c.num)} ${c.pos} / ${esc(c.school)} / Age ${c.age}</div><div style="display:flex;align-items:center;gap:10px;margin-top:6px">${schoolLogo(c.school, 40)}<div class="h" style="font-size:22px;line-height:1">${esc(c.name)}</div></div>
+      <div class="tape prog"><i style="width:${n / 7 * 100}%"></i></div>
       <div class="hint" style="margin-top:8px">${n} of 7 drills done. Do at least 3 to get your overall. Tap a drill for how to do it.</div></div>
     ${list}
     <button class="btn" id="fin" ${n < 3 ? 'disabled' : ''}>Finish Combine</button>
@@ -218,7 +218,7 @@ function revealGrade(r, name, raw) {
   const k = Core.gradeColor(r.grade);
   const el = document.createElement('div'); el.className = 'reveal';
   el.innerHTML = `<div class="box"><div class="kick">${esc(name)}</div><div class="letter ${lc(r.grade)}">${r.grade}</div>
-    <div class="h" style="font-size:24px">${esc(raw)}</div><div class="sub">Projected at the NFL combine: <b style="color:var(--chalk)">${r.fmt}</b></div>
+    <div class="h" style="font-size:24px">${esc(raw)}</div><div class="sub">Projected at the NFL combine: <b style="color:var(--ink)">${r.fmt}</b></div>
     <div class="sub" style="margin:6px 0 18px">${GRADE_LINE[k]}</div><button class="btn">Next</button></div>`;
   document.body.appendChild(el);
   el.querySelector('button').onclick = () => { el.remove(); hub(); };
@@ -247,7 +247,7 @@ function results(fresh) {
   if (me.forty) {
     const cl = Core.makeClass(c.year).filter(p => p.pos === c.pos).concat([me]).sort((a, b) => a.forty - b.forty);
     const i = cl.indexOf(me);
-    board = `<div class="panel"><div class="kick" style="margin-bottom:6px">${c.year} ${c.pos} 40 times</div><table class="stats">${cl.slice(0, 5).concat(i >= 5 ? [me] : []).map(p => `<tr ${p.you ? 'style="color:var(--lime)"' : ''}><td>${cl.indexOf(p) + 1}. ${esc(p.name)}</td><td class="r">${esc(p.school)}</td><td class="g">${p.forty.toFixed(2)}</td></tr>`).join('')}</table></div>`;
+    board = `<div class="panel"><div class="kick" style="margin-bottom:6px">${c.year} ${c.pos} 40 times</div>${cl.slice(0, 5).concat(i >= 5 ? [me] : []).map(p => `<div class="lb40 ${p.you ? 'you' : ''}"><div class="rk">${cl.indexOf(p) + 1}</div>${schoolLogo(p.school, 32)}<div class="who">${esc(p.name)}<small>${esc(p.school)}</small></div><div class="t">${p.forty.toFixed(2)}</div></div>`).join('')}</div>`;
   }
   show(`${bar('Combine Results', 'hub')}
     <div class="clip">
@@ -279,15 +279,15 @@ function draft() {
     const shown = c.draft.shown; const done = shown >= D.picks.length;
     const next = D.picks[shown];
     const t = next ? TEAMS[next.team] : null;
-    const head = done ? `<div class="clockbar" style="background:var(--panel)"><div class="tm">The ${c.year} Draft is complete</div></div>`
-      : `<div class="clockbar" style="background:linear-gradient(100deg,${t.c1} 60%,${t.c2})"><div style="flex:1"><div class="kick" style="color:#fff;opacity:.8">On the clock / Round ${next.rd}, Pick ${next.pick}</div><div class="tm">${t.city} ${t.name}</div></div><div class="no">${next.overall}</div></div>`;
+    const head = done ? `<div class="clockbar" style="background:var(--ink)"><div class="tm">The ${c.year} Draft is complete</div></div>`
+      : `<div class="clockbar" style="background:${t.c1}">${teamLogo(next.team, 54)}<div style="flex:1;min-width:0"><div class="kick">On the clock / Rd ${next.rd}, Pick ${next.pick}</div><div class="tm">${t.city} ${t.name}</div></div><div class="no">${next.overall}</div></div>`;
     let body = '';
     if (tab === 'live') {
       const list = D.picks.slice(0, shown).reverse();
       body = `<div class="picks">${list.map(pkRow).join('') || '<div class="hint" style="padding:10px">No picks yet. The commissioner is at the podium.</div>'}</div>`;
     } else {
       const left = D.pool.filter(p => !D.picks.slice(0, shown).some(x => x.p === p)).sort((a, b) => b.ovr - a.ovr).slice(0, 40);
-      body = `<div class="picks">${left.map((p, i) => `<div class="pk ${p.you ? 'you' : ''}"><div class="num">${i + 1}</div><div class="who"><b>${esc(p.name)}</b><small>${p.pos} / ${esc(p.school)}</small></div><div class="o">${p.ovr}</div></div>`).join('')}</div>`;
+      body = `<div class="picks">${left.map((p, i) => `<div class="pk ${p.you ? 'you' : ''}"><div class="num">${i + 1}</div>${schoolLogo(p.school, 30)}<div class="who"><b>${esc(p.name)}</b><small>${p.pos} / ${esc(p.school)}</small></div><div class="o">${p.ovr}</div></div>`).join('')}</div>`;
     }
     const mineIn = myPick && shown > myPick.overall - 1;
     show(`${bar(c.year + ' NFL Draft', 'results')}
@@ -313,7 +313,7 @@ function draft() {
     if (c.draft.shown >= D.picks.length) record();
     render();
   };
-  const pkRow = x => { const t = TEAMS[x.team]; return `<div class="pk ${x.p.you ? 'you' : ''}" style="--tc:${t.c1}"><div class="num">${x.overall}</div><div class="ab">${t.abbr}</div><div class="who"><b>${esc(x.p.name)}</b><small>${x.p.pos} / ${esc(x.p.school)}</small></div><div class="o">${x.p.ovr}</div></div>`; };
+  const pkRow = x => { const t = TEAMS[x.team]; return `<div class="pk ${x.p.you ? 'you' : ''}" style="--tc:${t.c1}"><div class="num">${x.overall}</div>${teamLogo(x.team, 34)}<div class="who"><b>${esc(x.p.name)}</b><small>${x.p.pos} / ${esc(x.p.school)}</small></div>${schoolLogo(x.p.school, 26)}<div class="o">${x.p.ovr}</div></div>`; };
   render();
 }
 function pickIsIn(pk, then) {
@@ -321,8 +321,8 @@ function pickIsIn(pk, then) {
   const el = document.createElement('div'); el.className = 'reveal';
   el.innerHTML = `<div class="box"><div class="kick">Round ${pk.rd}, Pick ${pk.pick} (${ord(pk.overall)} overall)</div><div class="pickin" style="margin-top:8px">The pick<br><span>is in</span></div>
     <div id="rest" style="opacity:0;transition:opacity .5s"><div class="sub" style="margin-top:14px">With the ${ord(pk.overall)} pick in the ${c.year} NFL Draft, the</div>
-    <div class="tmcard" style="background:linear-gradient(100deg,${t.c1} 55%,${t.c2})"><div class="c">${t.city}</div><div class="n">${t.name}</div></div>
-    <div class="sub">select</div><div class="h" style="font-size:34px;color:var(--lime)">${esc(c.name)}</div><div class="sub">${POS_NAME[c.pos]}, ${esc(c.school)} / #${esc(c.num)}</div>
+    <div class="tmcard" style="background:${t.c1}">${teamLogo(pk.team, 72)}<div><div class="c">${t.city}</div><div class="n">${t.name}</div></div></div>
+    <div class="sub">select</div><div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px">${schoolLogo(c.school, 40)}<div class="h" style="font-size:26px">${esc(c.name)}</div></div><div class="sub">${POS_NAME[c.pos]}, ${esc(c.school)} / #${esc(c.num)}</div>
     <div style="height:16px"></div><button class="btn">Keep Drafting</button></div></div>`;
   document.body.appendChild(el);
   setTimeout(() => { const r = el.querySelector('#rest'); if (r) r.style.opacity = 1; }, 1300);
@@ -343,9 +343,9 @@ function summary() {
   show(`${bar('Draft Recap', 'draft')}
     <div class="panel"><div class="kick">${pk ? `Round ${pk.rd}, Pick ${pk.pick} / ${ord(pk.overall)} overall` : 'Undrafted free agent'}</div>
       <div class="nm" style="margin-top:6px">${esc(c.name)}</div><div class="meta">#${esc(c.num)} ${c.pos} / ${esc(c.school)} / ${me.ovr} OVR</div>
-      <div class="tmcard" style="background:linear-gradient(100deg,${t.c1} 55%,${t.c2});margin-bottom:0"><div class="c">${pk ? 'Drafted by' : 'Signs with'} ${t.city}</div><div class="n">${t.name}</div></div></div>
+      <div class="tmcard" style="background:${t.c1};margin-bottom:0">${teamLogo(pk ? pk.team : D.udfa, 64)}<div><div class="c">${pk ? 'Drafted by' : 'Signs with'} ${t.city}</div><div class="n">${t.name}</div></div></div></div>
     ${pk ? '' : `<div class="panel hint">Nobody called your name, but the ${t.name} picked up the phone right after the draft. Tons of NFL starters were undrafted. Train up and run it back.</div>`}
-    <div class="panel"><div class="kick" style="margin-bottom:6px">${t.name} draft class</div><table class="stats">${sameTeam.map(p => `<tr ${p.p.you ? 'style="color:var(--lime)"' : ''}><td>R${p.rd}</td><td style="font-family:B;font-style:normal;text-transform:none;font-size:15px">${esc(p.p.name)}</td><td class="r">${p.p.pos}</td><td class="g">${p.p.ovr}</td></tr>`).join('')}</table></div>
+    <div class="panel"><div class="kick" style="margin-bottom:6px">${t.name} draft class</div><table class="stats">${sameTeam.map(p => `<tr ${p.p.you ? 'style="background:var(--yel)"' : ''}><td>R${p.rd}</td><td style="text-transform:none;font-size:15px;font-weight:700">${esc(p.p.name)}</td><td class="r">${p.p.pos}</td><td class="g">${p.p.ovr}</td></tr>`).join('')}</table></div>
     <button class="btn" id="again">Redraft (new luck)</button>
     <button class="btn alt" id="redo">Redo Drills</button>
     <button class="btn alt" data-go="home">Home</button>`, () => {
@@ -355,9 +355,28 @@ function summary() {
 }
 function historyScreen() {
   show(`${bar('Draft History', 'home')}
-    ${S.hist.map(h => `<div class="hist"><div class="o">${h.ovr}</div><div class="t"><b>${esc(h.name)} / ${h.pos}</b><small>${h.year}: ${h.rd ? `Round ${h.rd}, #${h.overall} to ${h.team}` : 'Undrafted, signed with ' + h.team} / ${esc(h.school)}</small></div></div>`).join('')}
+    ${S.hist.map(h => `<div class="hist">${teamLogo(Math.max(0, TEAMS.findIndex(t => t.abbr === h.team)), 42)}<div class="o">${h.ovr}</div><div class="t"><b>${esc(h.name)} / ${h.pos}</b><small>${h.year}: ${h.rd ? `Round ${h.rd}, #${h.overall} to ${h.team}` : 'Undrafted, signed with ' + h.team} / ${esc(h.school)}</small></div></div>`).join('')}
     <button class="btn alt" id="clr">Clear History</button>`, () => {
     document.getElementById('clr').onclick = () => { if (confirm('Clear all draft history?')) { S.hist = []; save(); home(); } };
   });
 }
 home();
+
+// ---- keep home-screen apps up to date ----
+// sw.js fetches network-first, and on every open / return to the app we ask the server for the newest version.
+// If it's newer than this copy, clear old caches and reload with a fresh URL (skips the 10-minute GitHub cache).
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+async function checkUpdate() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    const v = (await r.json()).v;
+    if (!v || v === VER || sessionStorage.getItem('cd_upd') === v) return;
+    sessionStorage.setItem('cd_upd', v);
+    const t = document.createElement('div'); t.className = 'upd'; t.textContent = 'Updating to v' + v + '...'; document.body.appendChild(t);
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) await reg.update().catch(() => {});
+    setTimeout(() => location.replace(location.pathname + '?v=' + v), 500);
+  } catch (e) {}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
