@@ -1,5 +1,5 @@
 // UI: screens, stopwatch/timer, reveals, draft room. Save in localStorage.
-const VER = '2.0.0';
+const VER = '2.1.0';
 const KEY = 'combineday_v1';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -259,19 +259,53 @@ function results(fresh) {
       <div class="kick" style="margin:16px 0 4px">Drill grades (you / NFL projection)</div><table class="stats">${rows}</table>
       <div class="kick" style="margin:14px 0 4px">Scout notes</div><div class="hand">${esc(scoutNote(res, c, pr))}</div>
     </div>
+    ${fitsPanel(c, pr)}
     ${board}
     <button class="btn" id="dr">Start the ${c.year} NFL Draft</button>
     <button class="btn alt" id="redo">Redo Some Drills</button>`, () => {
     if (fresh) { let v = 40; const el = document.getElementById('ovr'); const iv = setInterval(() => { v = Math.min(o.ovr, v + 1); el.textContent = v; if (v >= o.ovr) clearInterval(iv); }, 28); timerStop = () => clearInterval(iv); }
-    document.getElementById('dr').onclick = () => { c.draft = { seed: Math.floor(Math.random() * 1e9), shown: 0 }; save(); draft(); };
+    document.getElementById('dr').onclick = () => startDraft(c);
     document.getElementById('redo').onclick = () => { c.done = false; delete c.draft; save(); hub(); };
   });
 }
 
 // ---------- DRAFT ----------
+// live standings from ESPN (falls back to the snapshot baked into outlook_data.js)
+const LIVE_KEY = 'combineday_standings';
+try { const L = JSON.parse(localStorage.getItem(LIVE_KEY)); if (L && L.season >= STANDINGS.season) Object.assign(STANDINGS, L); } catch (e) {}
+async function refreshStandings() {
+  const now = new Date(); const season = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+  try {
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 4500);
+    let d = null;
+    for (const host of ['site.web.api.espn.com', 'site.api.espn.com']) { try { d = await (await fetch(`https://${host}/apis/v2/sports/football/nfl/standings?season=${season}`, { signal: ctl.signal })).json(); break; } catch (e) {} }
+    if (!d) return;
+    const T = {}; let gp = 0;
+    (function walk(o) { if (o && typeof o === 'object') { if (o.standings && o.standings.entries) for (const e of o.standings.entries) { const v = {}; e.stats.forEach(x => v[x.name] = x.value); const ab = e.team.abbreviation === 'WSH' ? 'WAS' : e.team.abbreviation; T[ab] = [v.wins || 0, v.losses || 0, v.ties || 0, v.pointDifferential ?? v.differential ?? 0]; gp += (v.wins || 0) + (v.losses || 0); } for (const k in o) walk(o[k]); } })(d);
+    if (Object.keys(T).length >= 32 && gp > 0 && season >= STANDINGS.season) {
+      Object.assign(STANDINGS, { season, asOf: now.toISOString().slice(0, 10), teams: T, live: true });
+      localStorage.setItem(LIVE_KEY, JSON.stringify(STANDINGS));
+    }
+  } catch (e) {}
+}
+async function startDraft(c) {
+  const b = document.getElementById('dr'); if (b) { b.disabled = true; b.textContent = 'Checking the standings...'; }
+  await refreshStandings();
+  c.draft = { seed: Math.floor(Math.random() * 1e9), shown: 0, st: JSON.parse(JSON.stringify(STANDINGS)) }; save(); draft();
+}
+const needTxt = T => T.needList.length ? T.needList.join(', ') : 'Best player available';
+function fitsPanel(c, pr) {
+  const ol = Core.outlook(c.year);
+  const lo = Math.max(1, pr.rank - 12), hi = pr.rank + 12;
+  const fits = [];
+  for (let rd = 1; rd <= 7 && fits.length < 4; rd++) ol.order.forEach((ti, k) => { const n = (rd - 1) * 32 + k + 1; const T = ol.teams[ti]; if (n >= lo && n <= hi && T.needList.includes(c.pos) && fits.length < 4 && !fits.some(f => f.ti === ti)) fits.push({ ti, n }); });
+  if (pr.rank > 224 || !fits.length) return '';
+  return `<div class="panel"><div class="kick" style="margin-bottom:8px">Teams that need a ${c.pos} near your range</div>${fits.map(f => `<div class="lb40">${teamLogo(f.ti, 34)}<div class="who">${TEAMS[f.ti].city} ${TEAMS[f.ti].name}<small>Pick ${f.n} / ${ol.teams[f.ti].w}-${ol.teams[f.ti].l} / needs ${needTxt(ol.teams[f.ti])}</small></div></div>`).join('')}</div>`;
+}
 let D = null;
 function draft() {
   const c = S.cur; const me = you(c);
+  if (c.draft.st) Object.assign(STANDINGS, c.draft.st);
   if (!D || D.key !== c.id + ':' + c.draft.seed) D = Object.assign(Core.runDraft(c.year, me, c.draft.seed), { key: c.id + ':' + c.draft.seed });
   const myPick = D.picks.find(p => p.p.you);
   let tab = 'live';
@@ -280,11 +314,15 @@ function draft() {
     const next = D.picks[shown];
     const t = next ? TEAMS[next.team] : null;
     const head = done ? `<div class="clockbar" style="background:var(--ink)"><div class="tm">The ${c.year} Draft is complete</div></div>`
-      : `<div class="clockbar" style="background:${t.c1}">${teamLogo(next.team, 54)}<div style="flex:1;min-width:0"><div class="kick">On the clock / Rd ${next.rd}, Pick ${next.pick}</div><div class="tm">${t.city} ${t.name}</div></div><div class="no">${next.overall}</div></div>`;
+      : `<div class="clockbar" style="background:${t.c1}">${teamLogo(next.team, 54)}<div style="flex:1;min-width:0"><div class="kick">On the clock / Rd ${next.rd}, Pick ${next.pick}</div><div class="tm">${t.city} ${t.name}</div><div style="font-size:12px;margin-top:4px;opacity:.9">${D.outlook.teams[next.team].w}-${D.outlook.teams[next.team].l}${D.outlook.real ? ' pace' : ' projected'} / Needs: ${needTxt(D.outlook.teams[next.team])}</div></div><div class="no">${next.overall}</div></div>`;
     let body = '';
     if (tab === 'live') {
       const list = D.picks.slice(0, shown).reverse();
       body = `<div class="picks">${list.map(pkRow).join('') || '<div class="hint" style="padding:10px">No picks yet. The commissioner is at the podium.</div>'}</div>`;
+    } else if (tab === 'order') {
+      const ol = D.outlook;
+      body = `<div class="panel hint" style="padding:10px">${ol.real ? `Real ${STANDINGS.season} standings${STANDINGS.live ? ' (live)' : ''} as of ${STANDINGS.asOf}. Record = where they're on pace to finish.` : `Projected ${c.year - 1} season. The further out the draft, the more teams change: some bad teams get good, some good teams fall off, old stars retire.`}</div>
+        <div class="picks">${ol.order.map((ti, k) => { const T = ol.teams[ti]; return `<div class="pk" style="--tc:${TEAMS[ti].c1}"><div class="num">${k + 1}</div>${teamLogo(ti, 34)}<div class="who"><b>${TEAMS[ti].city} ${TEAMS[ti].name}</b><small>Needs: ${needTxt(T)}</small></div><div class="o">${T.w}-${T.l}</div></div>`; }).join('')}</div>`;
     } else {
       const left = D.pool.filter(p => !D.picks.slice(0, shown).some(x => x.p === p)).sort((a, b) => b.ovr - a.ovr).slice(0, 40);
       body = `<div class="picks">${left.map((p, i) => `<div class="pk ${p.you ? 'you' : ''}"><div class="num">${i + 1}</div>${schoolLogo(p.school, 30)}<div class="who"><b>${esc(p.name)}</b><small>${p.pos} / ${esc(p.school)}</small></div><div class="o">${p.ovr}</div></div>`).join('')}</div>`;
@@ -292,7 +330,7 @@ function draft() {
     const mineIn = myPick && shown > myPick.overall - 1;
     show(`${bar(c.year + ' NFL Draft', 'results')}
       ${head}
-      <div class="tabs"><button data-t="live" class="${tab === 'live' ? 'on' : ''}">Picks</button><button data-t="avail" class="${tab === 'avail' ? 'on' : ''}">Best Available</button></div>
+      <div class="tabs"><button data-t="live" class="${tab === 'live' ? 'on' : ''}">Picks</button><button data-t="avail" class="${tab === 'avail' ? 'on' : ''}">Available</button><button data-t="order" class="${tab === 'order' ? 'on' : ''}">Order</button></div>
       ${body}
       ${done ? `<button class="btn" id="sum">See Where You Landed</button>` : `
       <div class="row"><button class="btn alt" id="n1">Next Pick</button><button class="btn alt" id="nr">Sim Round</button></div>
@@ -313,7 +351,7 @@ function draft() {
     if (c.draft.shown >= D.picks.length) record();
     render();
   };
-  const pkRow = x => { const t = TEAMS[x.team]; return `<div class="pk ${x.p.you ? 'you' : ''}" style="--tc:${t.c1}"><div class="num">${x.overall}</div>${teamLogo(x.team, 34)}<div class="who"><b>${esc(x.p.name)}</b><small>${x.p.pos} / ${esc(x.p.school)}</small></div>${schoolLogo(x.p.school, 26)}<div class="o">${x.p.ovr}</div></div>`; };
+  const pkRow = x => { const t = TEAMS[x.team]; return `<div class="pk ${x.p.you ? 'you' : ''}" style="--tc:${t.c1}"><div class="num">${x.overall}</div>${teamLogo(x.team, 34)}<div class="who"><b>${esc(x.p.name)}</b><small>${x.p.pos} / ${esc(x.p.school)}${x.need ? ' <span class="need">NEED</span>' : ''}</small></div>${schoolLogo(x.p.school, 26)}<div class="o">${x.p.ovr}</div></div>`; };
   render();
 }
 function pickIsIn(pk, then) {
@@ -336,6 +374,15 @@ function record() {
   S.hist.unshift({ name: c.name, num: c.num, pos: c.pos, school: c.school, year: c.year, ovr: me.ovr, rd: pk ? pk.rd : 0, overall: pk ? pk.overall : 0, team: TEAMS[pk ? pk.team : D.udfa].abbr, when: Date.now() });
   S.hist = S.hist.slice(0, 30); c.recorded = c.draft.seed; save();
 }
+function whyPanel(c, pk, me) {
+  const pr = Core.projection(c.year, me); const T = D.outlook.teams[pk.team]; const d = pk.overall - pr.rank;
+  const [tag, col, line] = d >= 15 ? ['Steal', 'var(--grn)', `Scouts had you at #${pr.rank} and you slid to #${pk.overall}. Somebody's getting a bargain.`]
+    : d <= -15 ? ['Reach', 'var(--red)', `Scouts had you at #${pr.rank}, but the ${TEAMS[pk.team].name} loved you and went early at #${pk.overall}.`]
+    : ['Right on value', 'var(--blue)', `Scouts had you at #${pr.rank}. You went #${pk.overall}, right where you were supposed to.`];
+  return `<div class="panel"><div class="kick" style="margin-bottom:6px">Why they took you</div>
+    <div class="stamp" style="background:${col};margin:0 0 8px">${tag}</div>
+    <div class="meta" style="color:var(--ink)">${line} ${pk.need ? `${c.pos} was one of their biggest needs (${needTxt(T)}).` : `They weren't hunting a ${c.pos}, you were just the best player on their board.`} They were ${T.w}-${T.l}${D.outlook.real ? ' (on pace)' : ' (projected)'}.</div></div>`;
+}
 function summary() {
   const c = S.cur; record();
   const pk = D.picks.find(p => p.p.you); const t = TEAMS[pk ? pk.team : D.udfa]; const me = you(c);
@@ -344,12 +391,13 @@ function summary() {
     <div class="panel"><div class="kick">${pk ? `Round ${pk.rd}, Pick ${pk.pick} / ${ord(pk.overall)} overall` : 'Undrafted free agent'}</div>
       <div class="nm" style="margin-top:6px">${esc(c.name)}</div><div class="meta">#${esc(c.num)} ${c.pos} / ${esc(c.school)} / ${me.ovr} OVR</div>
       <div class="tmcard" style="background:${t.c1};margin-bottom:0">${teamLogo(pk ? pk.team : D.udfa, 64)}<div><div class="c">${pk ? 'Drafted by' : 'Signs with'} ${t.city}</div><div class="n">${t.name}</div></div></div></div>
+    ${pk ? whyPanel(c, pk, me) : ''}
     ${pk ? '' : `<div class="panel hint">Nobody called your name, but the ${t.name} picked up the phone right after the draft. Tons of NFL starters were undrafted. Train up and run it back.</div>`}
     <div class="panel"><div class="kick" style="margin-bottom:6px">${t.name} draft class</div><table class="stats">${sameTeam.map(p => `<tr ${p.p.you ? 'style="background:var(--yel)"' : ''}><td>R${p.rd}</td><td style="text-transform:none;font-size:15px;font-weight:700">${esc(p.p.name)}</td><td class="r">${p.p.pos}</td><td class="g">${p.p.ovr}</td></tr>`).join('')}</table></div>
     <button class="btn" id="again">Redraft (new luck)</button>
     <button class="btn alt" id="redo">Redo Drills</button>
     <button class="btn alt" data-go="home">Home</button>`, () => {
-    document.getElementById('again').onclick = () => { c.draft = { seed: Math.floor(Math.random() * 1e9), shown: 0 }; save(); draft(); };
+    document.getElementById('again').onclick = () => { c.draft = { seed: Math.floor(Math.random() * 1e9), shown: 0, st: c.draft.st }; save(); draft(); };
     document.getElementById('redo').onclick = () => { c.done = false; delete c.draft; save(); hub(); };
   });
 }
