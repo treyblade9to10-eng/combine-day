@@ -1,5 +1,5 @@
 // UI: screens, stopwatch/timer, reveals, draft room. Save in localStorage.
-const VER = '1.0.0';
+const VER = '1.1.0';
 const KEY = 'combineday_v1';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,17 +26,35 @@ const defaultYear = age => Math.min(2040, Math.max(2027, 2026 + Math.max(1, 21 -
 const drillDef = (id, pos) => id === 'pos' ? POS_DRILL[pos] : DRILLS.find(d => d.id === id);
 const lc = g => 'l' + Core.gradeColor(g);
 
+// track lanes running away into the distance, with a timing gate
+function lanesSvg() {
+  let l = '';
+  for (let i = 0; i <= 6; i++) { const xb = -40 + i * 80, xt = 250 + (i - 3) * 22; l += `<line x1="${xb}" y1="300" x2="${xt}" y2="40" stroke="rgba(238,246,238,.16)" stroke-width="${i === 3 ? 3 : 2}"/>`; }
+  for (const [y, n] of [[250, '40'], [170, '30'], [118, '20'], [84, '10']]) l += `<line x1="0" y1="${y}" x2="500" y2="${y}" stroke="rgba(238,246,238,.1)" stroke-width="2"/><text x="470" y="${y - 6}" fill="rgba(238,246,238,.18)" font-family="SH" font-weight="900" font-size="${y / 6}" text-anchor="end">${n}</text>`;
+  return `<svg class="lanes" viewBox="0 0 500 300" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="fd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1f17" stop-opacity="1"/><stop offset=".5" stop-color="#0c1f17" stop-opacity="0"/></linearGradient></defs>${l}
+    <rect x="360" y="60" width="6" height="200" fill="rgba(200,255,46,.5)"/><rect x="430" y="40" width="6" height="230" fill="rgba(200,255,46,.5)"/><line x1="363" y1="150" x2="433" y2="140" stroke="#c8ff2e" stroke-width="2" stroke-dasharray="4 5"/><rect width="500" height="300" fill="url(#fd)"/></svg>`;
+}
+function jerseySvg(num, pos) {
+  return `<svg viewBox="0 0 100 100" width="74" height="74"><path d="M30 10 L42 6 Q50 14 58 6 L70 10 L92 24 L84 44 L74 40 L74 94 L26 94 L26 40 L16 44 L8 24 Z" fill="#c8ff2e" stroke="#0c1f17" stroke-width="2"/><path d="M42 6 Q50 14 58 6" fill="none" stroke="#0c1f17" stroke-width="4"/>
+    <text x="50" y="74" text-anchor="middle" font-family="SH" font-weight="900" font-size="38" fill="#0c1f17">${esc(num === '' ? '--' : num)}</text><text x="50" y="30" text-anchor="middle" font-family="MONO" font-size="9" fill="#0c1f17">${pos}</text></svg>`;
+}
+
 // ---------- HOME ----------
 function home() {
   const c = S.cur;
+  const ARR = '<svg width="16" height="16" viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.5"/></svg>';
+  let k = 0; const mi = (id, label, sub, hot, go) => `<button class="mi ${hot ? 'hot' : ''}" ${id ? `id="${id}"` : `data-go="${go}"`}><span class="k">0${++k}</span><span class="l">${label}<small>${sub}</small></span><span class="ar">${ARR}</span></button>`;
   show(`
-    <div class="title">Combine<span>Day</span></div>
-    <div class="sub">Pick your school and your draft year, go do the drills for real, and get graded on every one. Then find out where you land in the NFL Draft.</div>
-    <div style="height:8px"></div>
-    ${c ? `<button class="btn" id="cont">Continue: ${esc(c.name)}</button>` : ''}
-    <button class="btn ${c ? 'alt' : ''}" data-go="create">New Prospect</button>
-    ${S.hist.length ? `<button class="btn alt" data-go="history">Draft History (${S.hist.length})</button>` : ''}
-    <div class="panel hint" style="margin-top:6px"><b style="color:var(--ink)">Before you start:</b> warm up first, do the running drills on grass or a track (not a street), and get a friend to time and count for you. Grades compare you to real NFL combine numbers for your position, adjusted for your age.</div>
+    <div class="hero">${lanesSvg()}
+      <div class="t1">Combine</div><div class="t2">Day</div>
+      <div class="tag2">REAL DRILLS / REAL GRADES / NFL DRAFT</div></div>
+    <div class="sub">Pick your school and draft year, go do the drills for real, get graded on every one, then find out where you land in the NFL Draft.</div>
+    <div class="menu">
+      ${c ? mi('cont', 'Continue', esc(c.name) + ' / ' + c.pos + ' / ' + c.year, true) : ''}
+      ${mi('', 'New Prospect', 'Name, number, position, school, draft year', !c, 'create')}
+      ${S.hist.length ? mi('', 'Draft History', S.hist.length + ' draft' + (S.hist.length > 1 ? 's' : '') + ' saved', false, 'history') : ''}
+    </div>
+    <div class="panel hint"><b style="color:var(--chalk)">Before you start:</b> warm up, run on grass or a track (not a street), and get a friend to time and count for you. Grades compare you to real NFL combine numbers for your position, adjusted for your age.</div>
     <div class="foot">COMBINE DAY v${VER}. Projections are for fun, not real scouting.</div>`,
   () => { const b = document.getElementById('cont'); if (b) b.onclick = () => (c.draft ? draft() : c.done ? results() : hub()); });
 }
@@ -50,6 +68,7 @@ function create() {
   const custom = c.school && !(c.school in SCHOOL_TIER);
   const tierOpts = [3, 2, 1, 0].map(t => `<optgroup label="${TIER_NAME[t]}">` + SCHOOLS.filter(s => s[1] === t).map(s => `<option ${s[0] === c.school ? 'selected' : ''}>${esc(s[0])}</option>`).join('') + '</optgroup>').join('');
   show(`${bar('Create Prospect', 'home')}
+    <div class="jersey"><span id="jsy">${jerseySvg(c.num, pos)}</span><div><div class="kick">Your prospect</div><div class="jn" id="jnm">${esc(c.name || 'Your Name')}</div><div class="hint" id="jsub"></div></div></div>
     <label class="f">Name<input class="in" id="nm" maxlength="22" placeholder="First and last" value="${esc(c.name)}" autocomplete="off"></label>
     <div class="row">
       <label class="f">Number<input class="in" id="num" inputmode="numeric" maxlength="2" placeholder="0-99" value="${esc(c.num)}"></label>
@@ -65,14 +84,17 @@ function create() {
     <button class="btn" id="go">Head to the Combine</button>`, () => {
     const g = id => document.getElementById(id);
     const yr = g('yr'); yr.value = c.year || defaultYear(c.age);
-    g('pos').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pos = b.dataset.p; g('pos').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); };
+    g('pos').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; pos = b.dataset.p; g('pos').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b)); jsy(); };
+    const jsy = () => { g('jsy').innerHTML = jerseySvg(g('num').value.replace(/\D/g, '').slice(0, 2), pos); g('jnm').textContent = g('nm').value.trim() || 'Your Name'; g('jsub').textContent = POS_NAME[pos] + ' / ' + (school() || 'College') + ' / Class of ' + yr.value; };
+    g('nm').oninput = jsy; g('num').oninput = jsy;
     const school = () => g('sch').value === '__c' ? g('schc').value.trim() : g('sch').value;
     const upd = () => {
       g('schc').style.display = g('sch').value === '__c' ? 'block' : 'none';
       const t = SCHOOL_TIER[school()] ?? 1;
       g('tier').textContent = TIER_NAME[t] + ': ' + ['scouts see you less, so your draft stock takes a small hit.', 'decent exposure, tiny hit to draft stock.', 'good exposure, small boost to draft stock.', 'every scout is watching. Biggest draft stock boost.'][t];
       const y = +yr.value;
-      g('yrh').textContent = REAL_CLASSES[y] ? `The ${y} class uses real college prospects (parody names) plus the rest of the field.` : `The ${y} class is made up (those players are still kids right now).`;
+      g('yrh').textContent = REAL_CLASSES[y] ? `The ${y} class has the real top college prospects and recruits (like ${REAL_CLASSES[y][0][1]} and ${REAL_CLASSES[y][1][1]}), plus the rest of the field.` : `Real names only go up to 2030. The ${y} class is made-up players (the real ones are still kids right now).`;
+      jsy();
     };
     g('sch').onchange = upd; g('schc').oninput = upd; yr.onchange = upd;
     g('age').onchange = () => { yr.value = defaultYear(+g('age').value); upd(); };
@@ -99,11 +121,12 @@ function hub() {
     const def = drillDef(d.id, c.pos); const r = res[d.id];
     const nm = d.id === 'pos' ? def.name : d.name;
     const sub = r ? `${fmtRaw(d.id, r.raw, c.pos)}  /  NFL: ${r.fmt}` : (d.id === 'pos' ? c.pos + ' drill, ' + def.unit : d.unit);
-    return `<button class="drill" data-d="${d.id}"><div class="n"><b>${esc(nm)}</b><small>${esc(sub)}</small></div><div class="gr ${r ? Core.gradeColor(r.grade) : ''}">${r ? r.grade : '--'}</div></button>`;
+    return `<button class="drill ${r ? 'done' : ''}" data-d="${d.id}"><div class="ln">${DRILLS.indexOf(d) + 1}</div><div class="n"><b>${esc(nm)}</b><small>${esc(sub)}</small></div><div class="gr ${r ? Core.gradeColor(r.grade) : ''}">${r ? r.grade : '--'}</div></button>`;
   }).join('');
   show(`${bar(c.year + ' Combine', 'home')}
-    <div class="panel"><div class="kick">#${esc(c.num)} ${c.pos} / ${esc(c.school)} / Age ${c.age}</div><div class="h" style="font-size:30px">${esc(c.name)}</div>
-      <div class="hint">${n} of 7 drills done. Do at least 3 to get your overall. Tap a drill for how to do it.</div></div>
+    <div class="panel"><div class="kick">#${esc(c.num)} ${c.pos} / ${esc(c.school)} / Age ${c.age}</div><div class="h" style="font-size:34px;line-height:1;margin-top:4px">${esc(c.name)}</div>
+      <div class="prog"><i style="width:${n / 7 * 100}%"></i></div>
+      <div class="hint" style="margin-top:8px">${n} of 7 drills done. Do at least 3 to get your overall. Tap a drill for how to do it.</div></div>
     ${list}
     <button class="btn" id="fin" ${n < 3 ? 'disabled' : ''}>Finish Combine</button>
     <button class="btn alt" data-go="create">Edit Prospect</button>`, () => {
@@ -134,9 +157,9 @@ function drill(id) {
   } else {
     input = `<label class="f">Your result (${esc(id === 'pos' ? d.unit : base.unit)})<input class="in" id="v1" inputmode="decimal" placeholder="${isTime && id !== 'pos' ? 'e.g. 5.62' : ''}" value="${prev ?? ''}"></label>`;
   }
-  const tool = isTime ? `<div class="panel"><div class="kick">Stopwatch</div><div class="clock" id="clk">0.00</div>
+  const tool = isTime ? `<div class="board"><div class="kick">Timing board</div><div class="clock" id="clk">0.00</div>
       <button class="btn big-tap" id="sw">Start</button><div class="hint" style="margin-top:8px">The timer person taps START when you move and STOP when you finish. The time drops into the box.</div></div>`
-    : base.tool === 'timer' ? `<div class="panel"><div class="kick">60 second timer</div><div class="clock" id="clk">60</div>
+    : base.tool === 'timer' ? `<div class="board"><div class="kick">60 second clock</div><div class="clock" id="clk">60</div>
       <button class="btn big-tap" id="tm">Start</button><div class="hint" style="margin-top:8px">Your phone buzzes at the end if it can. Count out loud!</div></div>` : '';
   show(`${bar(id === 'pos' ? d.name : base.name, 'hub')}
     <div class="panel"><div class="kick" style="margin-bottom:10px">How to do it</div><ol class="steps">${d.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>
@@ -174,7 +197,7 @@ function stopwatch(clk, btn, onStop) {
   const tick = () => { clk.textContent = ((performance.now() - t0) / 1000).toFixed(2); raf = requestAnimationFrame(tick); };
   btn.onclick = () => {
     if (!on) { on = true; t0 = performance.now(); clk.className = 'clock run'; btn.textContent = 'Stop'; btn.classList.add('red'); tick(); }
-    else { on = false; cancelAnimationFrame(raf); const t = (performance.now() - t0) / 1000; clk.textContent = t.toFixed(2); clk.className = 'clock'; btn.textContent = 'Reset + Start'; btn.classList.remove('red'); onStop(t); }
+    else { on = false; cancelAnimationFrame(raf); const t = (performance.now() - t0) / 1000; clk.textContent = t.toFixed(2); clk.className = 'clock stop'; btn.textContent = 'Reset + Start'; btn.classList.remove('red'); onStop(t); }
   };
   timerStop = () => cancelAnimationFrame(raf);
 }
@@ -195,35 +218,47 @@ function revealGrade(r, name, raw) {
   const k = Core.gradeColor(r.grade);
   const el = document.createElement('div'); el.className = 'reveal';
   el.innerHTML = `<div class="box"><div class="kick">${esc(name)}</div><div class="letter ${lc(r.grade)}">${r.grade}</div>
-    <div class="h" style="font-size:24px">${esc(raw)}</div><div class="sub">Projected at the NFL combine: <b style="color:var(--ink)">${r.fmt}</b></div>
+    <div class="h" style="font-size:24px">${esc(raw)}</div><div class="sub">Projected at the NFL combine: <b style="color:var(--chalk)">${r.fmt}</b></div>
     <div class="sub" style="margin:6px 0 18px">${GRADE_LINE[k]}</div><button class="btn">Next</button></div>`;
   document.body.appendChild(el);
   el.querySelector('button').onclick = () => { el.remove(); hub(); };
 }
 
 // ---------- RESULTS ----------
+function scoutNote(res, c, pr) {
+  const ids = Object.keys(res).sort((a, b) => res[b].z - res[a].z);
+  const nm = id => id === 'pos' ? POS_DRILL[c.pos].name.toLowerCase() : DRILLS.find(d => d.id === id).name.toLowerCase();
+  const best = ids[0], worst = ids[ids.length - 1];
+  let t = `Best tool: ${nm(best)} (${res[best].grade}).`;
+  if (ids.length > 1 && res[worst].z < res[best].z - .5) t += ` Needs work: ${nm(worst)}.`;
+  t += ` #${pr.rank} on our board, #${pr.posRank} ${c.pos} in the class.`;
+  return t;
+}
 function you(c) { const o = Core.overall(scored(c), c.pos); return { pos: c.pos, name: c.name, ovr: o.ovr, pot: o.pot, school: c.school, you: true, forty: c.raw.forty != null ? Core.score('forty', c.raw.forty, c.pos, c.age).proj : null }; }
 function results(fresh) {
   const c = S.cur; const res = scored(c); const o = Core.overall(res, c.pos); const me = you(c);
   const pr = Core.projection(c.year, me);
   const rows = DRILLS.map(d => {
     const r = res[d.id]; const nm = d.id === 'pos' ? POS_DRILL[c.pos].name : d.name;
-    return `<tr><td>${esc(nm)}</td><td class="r">${r ? esc(fmtRaw(d.id, r.raw, c.pos)) + ' <span style="opacity:.6">/</span> <b style="color:var(--ink)">' + r.fmt + '</b>' : 'DNP'}</td><td class="g ${r ? lc(r.grade) : ''}">${r ? r.grade : '--'}</td></tr>`;
+    return `<tr><td>${esc(nm)}</td><td class="r">${r ? esc(fmtRaw(d.id, r.raw, c.pos)) + ' <span style="opacity:.5">/</span> <b style="color:var(--ink)">' + r.fmt + '</b>' : 'DNP'}</td><td class="g ${r ? lc(r.grade) : ''}">${r ? r.grade : '--'}</td></tr>`;
   }).join('');
   // 40 leaderboard at your position
   let board = '';
   if (me.forty) {
     const cl = Core.makeClass(c.year).filter(p => p.pos === c.pos).concat([me]).sort((a, b) => a.forty - b.forty);
     const i = cl.indexOf(me);
-    board = `<div class="panel"><div class="kick" style="margin-bottom:6px">${c.year} ${c.pos} 40 times</div><table class="stats">${cl.slice(0, 5).concat(i >= 5 ? [me] : []).map(p => `<tr ${p.you ? 'style="color:var(--gold)"' : ''}><td>${cl.indexOf(p) + 1}. ${esc(p.name)}</td><td class="r">${esc(p.school)}</td><td class="g">${p.forty.toFixed(2)}</td></tr>`).join('')}</table></div>`;
+    board = `<div class="panel"><div class="kick" style="margin-bottom:6px">${c.year} ${c.pos} 40 times</div><table class="stats">${cl.slice(0, 5).concat(i >= 5 ? [me] : []).map(p => `<tr ${p.you ? 'style="color:var(--lime)"' : ''}><td>${cl.indexOf(p) + 1}. ${esc(p.name)}</td><td class="r">${esc(p.school)}</td><td class="g">${p.forty.toFixed(2)}</td></tr>`).join('')}</table></div>`;
   }
   show(`${bar('Combine Results', 'hub')}
-    <div class="card"><div class="row" style="align-items:flex-end"><div style="flex:0 0 auto"><div class="kick">Overall</div><div class="ovr" id="ovr">${fresh ? 40 : o.ovr}</div></div>
-      <div style="text-align:right"><span class="tag">${c.pos}</span> <span class="tag">#${esc(c.num)}</span><div class="meta" style="margin-top:8px">Potential <b style="color:var(--ink)">${o.pot}</b></div></div></div>
-      <div class="nm" style="margin-top:12px">${esc(c.name)}</div><div class="meta">${esc(c.school)} / ${c.year} NFL Draft / Age ${c.age} now</div></div>
-    <div class="panel"><div class="kick" style="margin-bottom:6px">Drill grades (you / NFL projection)</div><table class="stats">${rows}</table></div>
-    <div class="panel"><div class="kick">Draft projection</div><div class="h" style="font-size:30px;color:var(--gold)">${pr.text}</div>
-      <div class="hint">Big board: #${pr.rank} overall, #${pr.posRank} ${c.pos} in the ${c.year} class.</div></div>
+    <div class="clip">
+      <div class="rh">Scouting Report<span>${c.year} NFL COMBINE</span></div>
+      <div class="ovrbox"><div class="ovrwrap"><div class="kick">Overall</div><div class="ovr" id="ovr">${fresh ? 40 : o.ovr}</div></div>
+        <div style="flex:1;min-width:0"><div class="nm">${esc(c.name)}</div><div class="meta">#${esc(c.num)} ${POS_NAME[c.pos]}<br>${esc(c.school)} / Age ${c.age} now</div>
+        <div class="meta">Potential <b style="color:var(--ink)">${o.pot}</b></div></div></div>
+      <div class="stamp">${pr.text}</div>
+      <div class="kick" style="margin:16px 0 4px">Drill grades (you / NFL projection)</div><table class="stats">${rows}</table>
+      <div class="kick" style="margin:14px 0 4px">Scout notes</div><div class="hand">${esc(scoutNote(res, c, pr))}</div>
+    </div>
     ${board}
     <button class="btn" id="dr">Start the ${c.year} NFL Draft</button>
     <button class="btn alt" id="redo">Redo Some Drills</button>`, () => {
@@ -278,16 +313,16 @@ function draft() {
     if (c.draft.shown >= D.picks.length) record();
     render();
   };
-  const pkRow = x => { const t = TEAMS[x.team]; return `<div class="pk ${x.p.you ? 'you' : ''}" style="border-left-color:${x.p.you ? '' : t.c1}"><div class="num">${x.overall}</div><div class="ab">${t.abbr}</div><div class="who"><b>${esc(x.p.name)}</b><small>${x.p.pos} / ${esc(x.p.school)}</small></div><div class="o">${x.p.ovr}</div></div>`; };
+  const pkRow = x => { const t = TEAMS[x.team]; return `<div class="pk ${x.p.you ? 'you' : ''}" style="--tc:${t.c1}"><div class="num">${x.overall}</div><div class="ab">${t.abbr}</div><div class="who"><b>${esc(x.p.name)}</b><small>${x.p.pos} / ${esc(x.p.school)}</small></div><div class="o">${x.p.ovr}</div></div>`; };
   render();
 }
 function pickIsIn(pk, then) {
   const c = S.cur; const t = TEAMS[pk.team];
   const el = document.createElement('div'); el.className = 'reveal';
-  el.innerHTML = `<div class="box"><div class="kick">Round ${pk.rd}, Pick ${pk.pick} (${ord(pk.overall)} overall)</div><div class="pickin" style="margin-top:8px">The pick<br>is in</div>
+  el.innerHTML = `<div class="box"><div class="kick">Round ${pk.rd}, Pick ${pk.pick} (${ord(pk.overall)} overall)</div><div class="pickin" style="margin-top:8px">The pick<br><span>is in</span></div>
     <div id="rest" style="opacity:0;transition:opacity .5s"><div class="sub" style="margin-top:14px">With the ${ord(pk.overall)} pick in the ${c.year} NFL Draft, the</div>
     <div class="tmcard" style="background:linear-gradient(100deg,${t.c1} 55%,${t.c2})"><div class="c">${t.city}</div><div class="n">${t.name}</div></div>
-    <div class="sub">select</div><div class="h" style="font-size:34px;color:var(--gold)">${esc(c.name)}</div><div class="sub">${POS_NAME[c.pos]}, ${esc(c.school)} / #${esc(c.num)}</div>
+    <div class="sub">select</div><div class="h" style="font-size:34px;color:var(--lime)">${esc(c.name)}</div><div class="sub">${POS_NAME[c.pos]}, ${esc(c.school)} / #${esc(c.num)}</div>
     <div style="height:16px"></div><button class="btn">Keep Drafting</button></div></div>`;
   document.body.appendChild(el);
   setTimeout(() => { const r = el.querySelector('#rest'); if (r) r.style.opacity = 1; }, 1300);
@@ -306,11 +341,11 @@ function summary() {
   const pk = D.picks.find(p => p.p.you); const t = TEAMS[pk ? pk.team : D.udfa]; const me = you(c);
   const sameTeam = D.picks.filter(p => p.team === (pk ? pk.team : D.udfa));
   show(`${bar('Draft Recap', 'draft')}
-    <div class="card"><div class="kick">${pk ? `Round ${pk.rd}, Pick ${pk.pick} / ${ord(pk.overall)} overall` : 'Undrafted free agent'}</div>
+    <div class="panel"><div class="kick">${pk ? `Round ${pk.rd}, Pick ${pk.pick} / ${ord(pk.overall)} overall` : 'Undrafted free agent'}</div>
       <div class="nm" style="margin-top:6px">${esc(c.name)}</div><div class="meta">#${esc(c.num)} ${c.pos} / ${esc(c.school)} / ${me.ovr} OVR</div>
       <div class="tmcard" style="background:linear-gradient(100deg,${t.c1} 55%,${t.c2});margin-bottom:0"><div class="c">${pk ? 'Drafted by' : 'Signs with'} ${t.city}</div><div class="n">${t.name}</div></div></div>
     ${pk ? '' : `<div class="panel hint">Nobody called your name, but the ${t.name} picked up the phone right after the draft. Tons of NFL starters were undrafted. Train up and run it back.</div>`}
-    <div class="panel"><div class="kick" style="margin-bottom:6px">${t.name} draft class</div><table class="stats">${sameTeam.map(p => `<tr ${p.p.you ? 'style="color:var(--gold)"' : ''}><td>R${p.rd}</td><td style="font-family:B;font-style:normal;text-transform:none;font-size:15px">${esc(p.p.name)}</td><td class="r">${p.p.pos}</td><td class="g">${p.p.ovr}</td></tr>`).join('')}</table></div>
+    <div class="panel"><div class="kick" style="margin-bottom:6px">${t.name} draft class</div><table class="stats">${sameTeam.map(p => `<tr ${p.p.you ? 'style="color:var(--lime)"' : ''}><td>R${p.rd}</td><td style="font-family:B;font-style:normal;text-transform:none;font-size:15px">${esc(p.p.name)}</td><td class="r">${p.p.pos}</td><td class="g">${p.p.ovr}</td></tr>`).join('')}</table></div>
     <button class="btn" id="again">Redraft (new luck)</button>
     <button class="btn alt" id="redo">Redo Drills</button>
     <button class="btn alt" data-go="home">Home</button>`, () => {
