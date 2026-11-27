@@ -1,5 +1,5 @@
 // UI: screens, stopwatch/timer, reveals, draft room. Save in localStorage.
-const VER = '2.1.1';
+const VER = '2.2.0';
 const KEY = 'combineday_v1';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -93,7 +93,7 @@ function create(fresh) {
       const t = SCHOOL_TIER[school()] ?? 1;
       g('tier').textContent = TIER_NAME[t] + ': ' + ['scouts see you less, so your draft stock takes a small hit.', 'decent exposure, tiny hit to draft stock.', 'good exposure, small boost to draft stock.', 'every scout is watching. Biggest draft stock boost.'][t];
       const y = +yr.value;
-      g('yrh').textContent = REAL_CLASSES[y] ? `The ${y} class has the real top college prospects and recruits (like ${REAL_CLASSES[y][0][1]} and ${REAL_CLASSES[y][1][1]}), plus the rest of the field.` : `Real names only go up to 2030. The ${y} class is made-up players (the real ones are still kids right now).`;
+      g('yrh').textContent = REAL_CLASSES[y] ? `The ${y} class has the real top college prospects and recruits (like ${REAL_CLASSES[y][0][1]} and ${REAL_CLASSES[y][1][1]}), plus the rest of the field.` : `Real names only go up to 2030. The ${y} class is made-up players (the real ones are still kids right now).` + (() => { const g = Core.makeClass(y).find(p => p.gen); return g ? ` Heads up: a generational ${g.pos}, ${g.name} from ${g.school} (${g.ovr} OVR), headlines this class.` : ''; })();
       jsy();
     };
     g('sch').onchange = upd; g('schc').oninput = upd; yr.onchange = upd;
@@ -325,7 +325,7 @@ function draft() {
         <div class="picks">${ol.order.map((ti, k) => { const T = ol.teams[ti]; return `<div class="pk" style="--tc:${TEAMS[ti].c1}"><div class="num">${k + 1}</div>${teamLogo(ti, 34)}<div class="who"><b>${TEAMS[ti].city} ${TEAMS[ti].name}</b><small>Needs: ${needTxt(T)}</small></div><div class="o">${T.w}-${T.l}</div></div>`; }).join('')}</div>`;
     } else {
       const left = D.pool.filter(p => !D.picks.slice(0, shown).some(x => x.p === p)).sort((a, b) => b.ovr - a.ovr).slice(0, 40);
-      body = `<div class="picks">${left.map((p, i) => `<div class="pk ${p.you ? 'you' : ''}"><div class="num">${i + 1}</div>${schoolLogo(p.school, 30)}<div class="who"><b>${esc(p.name)}</b><small>${p.pos} / ${esc(p.school)}</small></div><div class="o">${p.ovr}</div></div>`).join('')}</div>`;
+      body = `<div class="picks">${left.map((p, i) => `<div class="pk ${p.you ? 'you' : ''}"><div class="num">${i + 1}</div>${schoolLogo(p.school, 30)}<div class="who"><b>${esc(p.name)}</b><small>${p.pos} / ${esc(p.school)}${p.gen ? ' <span class="need gen">GENERATIONAL</span>' : ''}</small></div><div class="o">${p.ovr}</div></div>`).join('')}</div>`;
     }
     const mineIn = myPick && shown > myPick.overall - 1;
     show(`${bar(c.year + ' NFL Draft', 'results')}
@@ -351,7 +351,7 @@ function draft() {
     if (c.draft.shown >= D.picks.length) record();
     render();
   };
-  const pkRow = x => { const t = TEAMS[x.team]; return `<div class="pk ${x.p.you ? 'you' : ''}" style="--tc:${t.c1}"><div class="num">${x.overall}</div>${teamLogo(x.team, 34)}<div class="who"><b>${esc(x.p.name)}</b><small>${x.p.pos} / ${esc(x.p.school)}${x.need ? ' <span class="need">NEED</span>' : ''}</small></div>${schoolLogo(x.p.school, 26)}<div class="o">${x.p.ovr}</div></div>`; };
+  const pkRow = x => { const t = TEAMS[x.team]; return `<div class="pk ${x.p.you ? 'you' : ''}" style="--tc:${t.c1}"><div class="num">${x.overall}</div>${teamLogo(x.team, 34)}<div class="who"><b>${esc(x.p.name)}</b><small>${x.p.pos} / ${esc(x.p.school)}${x.p.gen ? ' <span class="need gen">GENERATIONAL</span>' : ''}${x.need ? ' <span class="need">NEED</span>' : ''}</small></div>${schoolLogo(x.p.school, 26)}<div class="o">${x.p.ovr}</div></div>`; };
   render();
 }
 function pickIsIn(pk, then) {

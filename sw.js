@@ -1,6 +1,6 @@
 // Combine Day service worker: always network first (no-cache = check the server every time) so home-screen apps update right away.
 // The saved copy is only used when there's no signal.
-const CACHE = 'combine-day-2.1.1';
+const CACHE = 'combine-day-2.2.0';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

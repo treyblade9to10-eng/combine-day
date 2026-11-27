@@ -72,6 +72,8 @@ const Core = (() => {
     out.forEach((p, i) => { p.ovr = Math.round(clamp(54 + 30 * Math.exp(-i / 70) + (r() - .5) * 2, 45, 84)); });
     // made-up classes: 0-2 blue chips at the top (85-86)
     if (!REAL_CLASSES[year]) { const n = r() < .35 ? 2 : r() < .6 ? 1 : 0; for (let i = 0; i < n; i++) { const p = out[i]; p.ovr = 85 + Math.floor(r() * 2); p.pot = 'A'; p.blue = true; } }
+    // about 1 in 3 made-up classes has a generational freak (87-89) who goes #1 no matter what
+    if (!REAL_CLASSES[year] && (r() < .4 || year === 2035)) { const p = out[0]; const GP = ['QB', 'QB', 'WR', 'DL', 'CB', 'RB', 'LB']; p.pos = GP[Math.floor(r() * GP.length)]; p.ovr = 87 + Math.floor(r() * 3); p.pot = 'A'; p.blue = true; p.gen = true; p.spd = Math.min(99, SPD_POS[p.pos] + 6 + Math.floor(r() * 3)); p.forty = fortyFromSpd(p.spd, r); if (SCHOOL_TIER[p.school] !== 3) p.school = SCHOOLS[Math.floor(r() * 15)][0]; }
     out.sort((a, b) => b.ovr - a.ovr);
     classCache[year] = out;
     return out.map(p => Object.assign({}, p));
@@ -153,6 +155,7 @@ const Core = (() => {
         if (a.taken) continue;
         const pos = a.p.pos;
         let s = a.base + (r() - .5) * 4;
+        if (a.p.gen && picks.length === 0) s += 100;
         const gap = (avg[pos] - tm.need[pos]) / 6; // how weak the team is there
         s += clamp(gap, -1.5, 2.5) * 1.8;
         if (tm.needList.includes(pos)) s += 1.5;
